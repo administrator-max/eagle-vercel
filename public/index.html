@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eagle I — Investment Dashboard</title>
+
+<!-- Anti-crawl -->
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Mono:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/styles.css">
+
+<!-- Auth gate: redirect to /pin if no valid session -->
+<script>
+  (function() {
+    fetch('/api/auth', { credentials: 'include' })
+      .then(r => r.json())
+      .then(data => {
+        if (!data.authenticated) {
+          window.location.replace('/pin');
+        }
+      })
+      .catch(() => window.location.replace('/pin'));
+  })();
+</script>
+
+<style>
+  /* Loading overlay while auth check runs */
+  #authGate {
+    position: fixed; inset: 0;
+    background: #f5f0e8;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.3s;
+  }
+  #authGate.hidden { opacity: 0; pointer-events: none; }
+  .auth-spinner {
+    width: 32px; height: 32px;
+    border: 2px solid rgba(184,154,90,0.2);
+    border-top-color: #b89a5a;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- Auth loading overlay (hidden after check passes) -->
+<div id="authGate"><div class="auth-spinner"></div></div>
+
+<script>
+  // Remove overlay once auth confirmed
+  fetch('/api/auth', { credentials: 'include' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.authenticated) {
+        document.getElementById('authGate').classList.add('hidden');
+        setTimeout(() => document.getElementById('authGate').remove(), 400);
+      }
+    });
+</script>
+
+<div id="app-shell" style="display:contents">
+
+<header class="site-header">
+  <div class="header-brand">
+    <span class="brand-name">Eagle <span style="font-style:italic">I</span></span>
+    <span class="brand-tag">Family Office · Investment Dashboard</span>
+  </div>
+  <nav class="header-nav">
+    <button class="nav-btn active" onclick="showSection('overview')">Overview</button>
+    <button class="nav-btn" onclick="showSection('portfolio')">Portfolio</button>
+    <button class="nav-btn" onclick="showSection('commitments')">Commitments</button>
+    <button class="nav-btn" onclick="showSection('return')">Return</button>
+    <button class="nav-btn" onclick="showSection('liquidity')">Liquidity</button>
+    <button class="nav-btn" onclick="showSection('realestate')">Real Estate</button>
+  </nav>
+  <div class="header-meta">
+    <select id="periodSelect" onchange="setPeriod(this.value)"
+      style="font-family:'DM Mono',monospace;font-size:10px;font-weight:600;
+             color:#ffffff;background:transparent;border:none;
+             letter-spacing:0.06em;cursor:pointer;outline:none;
+             -webkit-appearance:none;appearance:none;
+             padding-right:14px;
+             background-image:url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%226%22><path d=%22M0 0l5 6 5-6z%22 fill=%22%23ffffff%22/></svg>');
+             background-repeat:no-repeat;background-position:right 0 center;">
+      <option value="2026-02">As of February 2026</option>
+      <option value="2026-01">As of January 2026</option>
+    </select>
+    <div class="status-dot"></div>
+    <!-- Logout button -->
+    <button onclick="logout()" title="Logout"
+      style="background:none;border:none;cursor:pointer;padding:0 0 0 12px;
+             font-family:'DM Mono',monospace;font-size:9px;color:rgba(255,255,255,0.35);
+             letter-spacing:0.1em;text-transform:uppercase;transition:color 0.2s;"
+      onmouseover="this.style.color='rgba(255,255,255,0.7)'"
+      onmouseout="this.style.color='rgba(255,255,255,0.35)'">
+      Exit
+    </button>
+  </div>
+</header>
+
+<!-- ── ENTITY FILTER BAR ── -->
+<div class="entity-bar">
+  <span class="entity-bar-label">View by</span>
+  <button class="entity-pill all active" onclick="setEntity('ALL', this)">
+    All Entities
+  </button>
+  <div class="entity-bar-sep"></div>
+  <button class="entity-pill ent-5e" onclick="setEntity('5E', this)">
+    <span class="pill-dot" style="background:#1F3864"></span>5E
+  </button>
+  <button class="entity-pill ent-ath" onclick="setEntity('ATH', this)">
+    <span class="pill-dot" style="background:#b89a5a"></span>ATH
+  </button>
+  <button class="entity-pill ent-lpe" onclick="setEntity('LPE', this)">
+    <span class="pill-dot" style="background:#2d7a5f"></span>LPE
+  </button>
+  <button class="entity-pill ent-kil" onclick="setEntity('KIL', this)">
+    <span class="pill-dot" style="background:#783c28"></span>KIL
+  </button>
+</div>
+
+<!-- ── ENTITY CONTEXT BANNER ── -->
+<div class="entity-banner" id="entityBanner">
+  <div class="eb-name" id="ebName"></div>
+  <div class="eb-kpis" id="ebKpis"></div>
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SECTION: OVERVIEW
+═══════════════════════════════════════════ -->
+<section class="section active" id="section-overview">
+  <div class="section-header">
+    <h2 class="section-title">Overview</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+
+  <!-- KPI Strip -->
+  <div class="kpi-strip">
+    <div class="kpi-card gold" id="kpiAUM">
+      <div class="kpi-label">AUM</div>
+      <div class="kpi-value" id="kpiAUMVal">—</div>
+    </div>
+    <div class="kpi-card blue" id="kpiNAV">
+      <div class="kpi-label">NAV</div>
+      <div class="kpi-value" id="kpiNAVVal">—</div>
+    </div>
+    <div class="kpi-card ink" id="kpiCash">
+      <div class="kpi-label">Cash / FD</div>
+      <div class="kpi-value" id="kpiCashVal">—</div>
+    </div>
+    <div class="kpi-card green" id="kpiFC">
+      <div class="kpi-label">Free Cash</div>
+      <div class="kpi-value" id="kpiFCVal">—</div>
+    </div>
+    <div class="kpi-card ink" id="kpiDue">
+      <div class="kpi-label">Due / Unfunded</div>
+      <div class="kpi-value" id="kpiDueVal">—</div>
+    </div>
+    <div class="kpi-card blue" id="kpiMthYield">
+      <div class="kpi-label">Mth Yield</div>
+      <div class="kpi-value" id="kpiMthYieldVal">—</div>
+    </div>
+    <div class="kpi-card blue" id="kpiYtdYield">
+      <div class="kpi-label">YTD Yield</div>
+      <div class="kpi-value" id="kpiYtdYieldVal">—</div>
+    </div>
+    <div class="kpi-card blue" id="kpiMTD">
+      <div class="kpi-label">MTD Return</div>
+      <div class="kpi-value" id="kpiMTDVal">—</div>
+    </div>
+    <div class="kpi-card blue" id="kpiYTD">
+      <div class="kpi-label">YTD Return</div>
+      <div class="kpi-value" id="kpiYTDVal">—</div>
+    </div>
+    <div class="kpi-card green" id="kpiAllTime">
+      <div class="kpi-label">All Time G/L</div>
+      <div class="kpi-value" id="kpiAllTimeVal">—</div>
+    </div>
+  </div>
+
+  <!-- Entity Summary + Charts -->
+  <div class="grid-2" style="margin-top:20px">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Entity Summary</span>
+        <span class="card-tag page-caption">February 2026</span>
+      </div>
+      <table class="entity-table" id="entitySummaryTable">
+        <thead>
+          <tr>
+            <th>Entity</th>
+            <th style="text-align:right">NAV</th>
+            <th style="text-align:right">Cash/FD</th>
+            <th style="text-align:right">Short Term</th>
+            <th style="text-align:right">Long Term</th>
+            <th style="text-align:right">Real Estate</th>
+            <th style="text-align:right">AUM</th>
+          </tr>
+        </thead>
+        <tbody id="entitySummaryBody"></tbody>
+        <tfoot id="entitySummaryFoot"></tfoot>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Asset Allocation</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:24px;padding:8px 0">
+        <div style="position:relative;width:180px;height:180px;flex-shrink:0">
+          <canvas id="entityPie" width="180" height="180"></canvas>
+        </div>
+        <div class="legend" id="entityPieLegend"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-header">
+      <span class="card-title">Strategy Allocation</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:32px;padding:8px 0">
+      <div class="legend" id="horizonLegend" style="align-items:flex-end"></div>
+      <div style="position:relative;width:260px;height:260px;flex-shrink:0">
+        <canvas id="assetPie"   width="260" height="260" style="position:absolute;top:0;left:0"></canvas>
+        <canvas id="horizonPie" width="260" height="260" style="position:absolute;top:0;left:0"></canvas>
+      </div>
+      <div class="legend" id="assetClassLegend"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION: PORTFOLIO
+═══════════════════════════════════════════ -->
+<section class="section" id="section-portfolio">
+  <div class="section-header">
+    <h2 class="section-title">Portfolio</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+
+  <div class="mini-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px">
+    <div class="card mini-stat">
+      <div class="mini-stat-label">Investments</div>
+      <div class="mini-stat-val" id="miniStatCount">26</div>
+    </div>
+    <div class="card mini-stat">
+      <div class="mini-stat-label">Portfolio MOIC</div>
+      <div class="mini-stat-val" id="miniStatMoic">1.13×</div>
+    </div>
+    <div class="card mini-stat">
+      <div class="mini-stat-label">Unrealised G/L</div>
+      <div class="mini-stat-val" id="miniStatGL" style="color:var(--green)">+$7.02M</div>
+    </div>
+    <div class="card mini-stat">
+      <div class="mini-stat-label">Unfunded</div>
+      <div class="mini-stat-val" id="miniStatUnf" style="color:var(--red)">$24.28M</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title" id="portCardTitle">Investment Portfolio Detail</span>
+      <div style="display:flex;gap:6px">
+        <button id="portPillAll"    onclick="setPortView('all')"    class="pill active">All</button>
+        <button id="portPillShort"  onclick="setPortView('short')"  class="pill">Short Term</button>
+        <button id="portPillLong"   onclick="setPortView('long')"   class="pill">Long Term</button>
+        <button id="portPillGgrp"   onclick="setPortView('ggrp')"   class="pill">GGRP</button>
+        <button id="portPillEstate" onclick="setPortView('estate')" class="pill">Real Estate</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="data-table" id="portfolioTable">
+        <thead>
+          <tr>
+            <th>Fund / Investment</th>
+            <th>Entity</th>
+            <th>Vintage</th>
+            <th>Strategy</th>
+            <th style="text-align:right">Principal</th>
+            <th style="text-align:right">NAV</th>
+            <th style="text-align:right">G/L</th>
+            <th style="text-align:right">Yield</th>
+            <th style="text-align:right">Ann. Ret.</th>
+            <th style="text-align:right">IRR</th>
+            <th style="text-align:right">DPI</th>
+            <th style="text-align:center">MOIC</th>
+            <th style="text-align:right">Unfunded</th>
+          </tr>
+        </thead>
+        <tbody id="portfolioTbody"></tbody>
+        <tfoot>
+          <tr id="portFootRow">
+            <td colspan="4" style="font-weight:600;font-family:'Jost',sans-serif">Total</td>
+            <td id="portFootPrin" style="text-align:right">$43,838,084</td>
+            <td id="portFootNav"  style="text-align:right">$50,854,478</td>
+            <td id="portFootGL"   style="text-align:right" class="up">+$7,109,658</td>
+            <td id="portFootYld"  style="text-align:right">—</td>
+            <td id="portFootAnn"  style="text-align:right">—</td>
+            <td id="portFootIrr"  style="text-align:right">—</td>
+            <td id="portFootDpi"  style="text-align:right">—</td>
+            <td id="portFootMoic" style="text-align:center">1.20×</td>
+            <td id="portFootUnf"  style="color:var(--red);text-align:right">$24,278,790</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION: LIQUIDITY
+═══════════════════════════════════════════ -->
+<section class="section" id="section-liquidity">
+  <div class="section-header">
+    <h2 class="section-title">Liquidity</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Cash / Fixed Deposit</span>
+        <span class="card-tag page-caption">February 2026</span>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Account</th><th>Currency</th><th style="text-align:right">USD Equiv.</th></tr></thead>
+        <tbody>
+          <tr data-ent="5E"><td style="padding-left:28px">5E — BOS (USD)</td><td>USD 83,700</td><td id="liqCash5eBos">$83,700</td></tr>
+          <tr data-ent="5E"><td style="padding-left:28px">5E — DBS (USD)</td><td>USD 496,075</td><td id="liqCash5eDbs">$496,075</td></tr>
+          <tr data-ent="5E"><td style="padding-left:28px">5E — Barclays (USD)</td><td>USD 2,245,467</td><td id="liqCash5eBcl">$2,245,467</td></tr>
+          <tr data-ent="5E"><td style="padding-left:28px">5E — DBS (SGD)</td><td>SGD 934</td><td class="up" id="liqCash5eSgd">$730</td></tr>
+          <tr data-ent="ATH"><td style="padding-left:28px">ATH — DBS (USD)</td><td>USD 1,511,696</td><td id="liqCashAth">$1,511,696</td></tr>
+          <tr data-ent="LPE"><td style="padding-left:28px">LPE — BOS (USD)</td><td>USD 1,682,516</td><td id="liqCashLpe">$1,682,516</td></tr>
+          <tr style="font-weight:600"><td>Total Cash/FD</td><td></td><td id="cashTableTotal">$6,020,184</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Free Cash Waterfall</span>
+        <span class="card-tag" id="waterfallTag">Consolidated</span>
+      </div>
+      <div id="waterfallRows"></div>
+      <div id="waterfallNote" style="font-family:'DM Mono',monospace;font-size:9px;color:var(--ink-muted);letter-spacing:0.1em"></div>
+    </div>
+  </div>
+
+  <div class="grid-3" id="fcGrid" style="margin-top:16px">
+    <div class="card" id="fc5eCard">
+      <div class="card-header">
+        <span class="card-title">5E Capital — Free Cash</span>
+      </div>
+      <div id="fc5e">
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Cash/FD</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fc5eCash">+ $2,825,972</span></div>
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Standby Funds</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fc5eSb">+ $7,252,566</span></div>
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Unfunded Commitments</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--red)" id="fc5eUnf">− $9,703,883</span></div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0 0"><span style="font-family:'Jost',sans-serif;font-size:11px;font-weight:600;color:var(--ink)">Free Cash</span><span style="font-family:'DM Mono',monospace;font-size:12px;font-weight:700;color:var(--ink)" id="fc5eTotal">$215,733</span></div>
+      </div>
+    </div>
+    <div class="card" id="fcAthCard">
+      <div class="card-header">
+        <span class="card-title">Athena (ATH) — Free Cash</span>
+      </div>
+      <div id="fcAth">
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Cash/FD</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fcAthCash">+ $1,511,696</span></div>
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Standby Funds</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fcAthSb">+ $3,455,903</span></div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0 0"><span style="font-family:'Jost',sans-serif;font-size:11px;font-weight:600;color:var(--ink)">Free Cash</span><span style="font-family:'DM Mono',monospace;font-size:12px;font-weight:700;color:var(--ink)" id="fcAthTotal">$229,574</span></div>
+      </div>
+    </div>
+    <div class="card" id="fcLpeCard">
+      <div class="card-header">
+        <span class="card-title">LPE — Free Cash</span>
+      </div>
+      <div id="fcLpe">
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Cash/FD</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fcLpeCash">+ $1,682,516</span></div>
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border-lt)"><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--ink-muted)">Standby Funds</span><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green)" id="fcLpeSb">+ $15,240,217</span></div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0 0"><span style="font-family:'Jost',sans-serif;font-size:11px;font-weight:600;color:var(--ink)">Free Cash</span><span style="font-family:'DM Mono',monospace;font-size:12px;font-weight:700;color:var(--ink)" id="fcLpeTotal">$6,095,608</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Standby Funds KPI strip -->
+  <div id="standbyKpiStrip" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;margin-top:16px">
+    <div class="kpi-card blue" id="sbKpi0"></div>
+    <div class="kpi-card blue" id="sbKpi1"></div>
+    <div class="kpi-card blue" id="sbKpi2"></div>
+    <div class="kpi-card blue" id="sbKpi3"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Standby Funds (Short-Term Investments)</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="data-table" id="standbyTable">
+        <thead>
+          <tr>
+            <th>Fund</th><th>Entity</th><th>Strategy</th><th>Group</th><th style="text-align:right">Value (USD)</th><th style="text-align:right">% of Total</th>
+          </tr>
+        </thead>
+        <tbody id="standbyTbody"></tbody>
+        <tfoot><tr><td colspan="4" style="font-weight:600">Total Standby</td><td id="standbyTotal" style="text-align:right"></td><td></td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION: COMMITMENTS
+═══════════════════════════════════════════ -->
+<section class="section" id="section-commitments">
+  <div class="section-header">
+    <h2 class="section-title">Commitments & Forecasts</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title" id="dueCardTitle">Due Amount Forecast 2026</span>
+      <div style="display:flex;gap:6px">
+        <button id="duePillAll"  onclick="setDueView('all')"  class="pill active">All</button>
+        <button id="duePillCall" onclick="setDueView('call')" class="pill">Capital Calls</button>
+        <button id="duePillExp"  onclick="setDueView('exp')"  class="pill">Expenses</button>
+      </div>
+    </div>
+    <div id="dueViewCall" style="overflow-x:auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ent</th><th>Fund</th>
+            <th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>May</th><th>Jun</th>
+            <th>Jul</th><th>Aug</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dec</th>
+            <th style="text-align:right">Total</th>
+          </tr>
+        </thead>
+        <tbody id="capCallTbody"></tbody>
+        <tfoot><tr id="capCallFooter"></tr></tfoot>
+      </table>
+    </div>
+    <div id="dueViewExp" style="overflow-x:auto;margin-top:16px">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ent</th><th>Type</th>
+            <th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>May</th><th>Jun</th>
+            <th>Jul</th><th>Aug</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dec</th>
+            <th style="text-align:right">Total</th>
+          </tr>
+        </thead>
+        <tbody id="expForecastTbody"></tbody>
+        <tfoot><tr id="expForecastFooter"></tr></tfoot>
+      </table>
+    </div>
+  </div>
+  <div id="commitmentGauges" style="margin-top:16px"></div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION: RETURN
+═══════════════════════════════════════════ -->
+<section class="section" id="section-return">
+  <div class="section-header">
+    <h2 class="section-title">Return Analysis</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header">
+      <span class="card-title">Monthly Return Summary</span>
+      <div style="display:flex;gap:6px">
+        <button id="retPillMtd"  onclick="setReturnView('mtd')"  class="pill active">MTD</button>
+        <button id="retPillYtd"  onclick="setReturnView('ytd')"  class="pill">YTD</button>
+        <button id="retPillAt"   onclick="setReturnView('at')"   class="pill">All Time</button>
+      </div>
+    </div>
+    <div id="returnBreakdown"></div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Return Detail by Investment</span>
+      <div style="display:flex;gap:6px">
+        <button id="retTblAll"   onclick="setReturnView('mtd')"  class="pill active">MTD</button>
+        <button id="retTblYtd"   onclick="setReturnView('ytd')"  class="pill">YTD</button>
+        <button id="retTblAt"    onclick="setReturnView('at')"   class="pill">All Time</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="data-table" id="returnTable">
+        <thead id="returnTableHead"></thead>
+        <tbody id="returnTbody"></tbody>
+        <tfoot id="returnFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION: REAL ESTATE
+═══════════════════════════════════════════ -->
+<section class="section" id="section-realestate">
+  <div class="section-header">
+    <h2 class="section-title">Real Estate — KIL</h2>
+    <span class="page-caption">February 2026</span>
+  </div>
+  <div id="kilSummaryKpis" style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px"></div>
+  <div id="kilGauges" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px"></div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">KIL Expense Forecast 2026</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="data-table" id="kilExpTable">
+        <thead id="kilExpHead"></thead>
+        <tbody id="kilExpTbody"></tbody>
+        <tfoot id="kilExpFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ── LOGOUT ─────────────────────────────────────────────────── -->
+<script>
+  function logout() {
+    fetch('/api/auth', { method: 'DELETE', credentials: 'include' })
+      .finally(() => window.location.replace('/pin'));
+  }
+</script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<!-- Dashboard logic (unchanged from original) -->
+<script src="/static/js/dashboard.js"></script>
+
+</body>
+</html>

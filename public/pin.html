@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eagle I — Access</title>
+
+<!-- Anti-crawl -->
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=DM+Mono:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --ink:       #0d1117;
+    --ink-soft:  #2a303c;
+    --ink-muted: #5a6278;
+    --gold:      #b89a5a;
+    --gold-lt:   #d4b97a;
+    --gold-dim:  rgba(184,154,90,0.12);
+    --cream:     #f5f0e8;
+    --cream-dk:  #ede6d8;
+    --surface:   #ffffff;
+    --border:    rgba(184,154,90,0.2);
+    --border-lt: rgba(184,154,90,0.1);
+    --green:     #2d7a5f;
+    --red:       #a03030;
+    --shadow:    0 2px 24px rgba(13,17,23,0.07);
+    --shadow-lg: 0 16px 64px rgba(13,17,23,0.18);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Jost', sans-serif;
+    font-weight: 300;
+    background: var(--ink);
+    color: var(--cream);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.5;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(184,154,90,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(184,154,90,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .pin-wrapper {
+    position: relative; z-index: 1;
+    width: 100%;
+    max-width: 420px;
+    padding: 0 24px;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform:translateY(24px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+
+  .brand {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+  .brand-eagle {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 38px;
+    color: var(--gold-lt);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+  .brand-sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 400;
+    color: rgba(255,255,255,0.3);
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+  .brand-rule {
+    width: 40px;
+    height: 1px;
+    background: var(--gold);
+    margin: 16px auto 0;
+    opacity: 0.5;
+  }
+
+  .pin-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(184,154,90,0.18);
+    border-radius: 4px;
+    padding: 36px 36px 32px;
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px);
+  }
+
+  .card-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.3);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  .pin-dots {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid rgba(184,154,90,0.35);
+    background: transparent;
+    transition: all 0.2s;
+  }
+  .dot.filled {
+    background: var(--gold);
+    border-color: var(--gold);
+    box-shadow: 0 0 10px rgba(184,154,90,0.5);
+  }
+  .dot.error {
+    background: var(--red);
+    border-color: var(--red);
+    box-shadow: 0 0 10px rgba(160,48,48,0.5);
+    animation: shake 0.4s ease;
+  }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20%      { transform: translateX(-5px); }
+    40%      { transform: translateX(5px); }
+    60%      { transform: translateX(-4px); }
+    80%      { transform: translateX(4px); }
+  }
+
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .key {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(184,154,90,0.12);
+    border-radius: 3px;
+    padding: 16px 0;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 22px;
+    font-weight: 300;
+    color: rgba(255,255,255,0.85);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .key:hover {
+    background: rgba(184,154,90,0.1);
+    border-color: rgba(184,154,90,0.3);
+    color: var(--gold-lt);
+  }
+  .key:active { transform: scale(0.95); background: rgba(184,154,90,0.18); }
+  .key.key-del {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: rgba(255,255,255,0.4);
+  }
+  .key.key-del:hover { color: var(--red); border-color: rgba(160,48,48,0.3); }
+  .key.key-enter {
+    background: rgba(184,154,90,0.12);
+    border-color: rgba(184,154,90,0.3);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .key.key-enter:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+  .key.key-enter.loading { opacity: 0.5; cursor: not-allowed; transform: none; pointer-events: none; }
+
+  .error-msg {
+    text-align: center;
+    margin-top: 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--red);
+    letter-spacing: 0.1em;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .error-msg.visible { opacity: 1; }
+
+  .pin-footer {
+    text-align: center;
+    margin-top: 32px;
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    color: rgba(255,255,255,0.15);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div class="pin-wrapper">
+  <div class="brand">
+    <div class="brand-eagle">Eagle I</div>
+    <div class="brand-rule"></div>
+    <div class="brand-sub">Family Office · Investment Dashboard</div>
+  </div>
+
+  <div class="pin-card">
+    <div class="card-label">Enter Access PIN</div>
+
+    <div class="pin-dots" id="pinDots">
+      <div class="dot" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+      <div class="dot" id="d3"></div>
+      <div class="dot" id="d4"></div>
+      <div class="dot" id="d5"></div>
+    </div>
+
+    <div class="numpad">
+      <div class="key" onclick="press('1')">1</div>
+      <div class="key" onclick="press('2')">2</div>
+      <div class="key" onclick="press('3')">3</div>
+      <div class="key" onclick="press('4')">4</div>
+      <div class="key" onclick="press('5')">5</div>
+      <div class="key" onclick="press('6')">6</div>
+      <div class="key" onclick="press('7')">7</div>
+      <div class="key" onclick="press('8')">8</div>
+      <div class="key" onclick="press('9')">9</div>
+      <div class="key key-del" onclick="del()">⌫</div>
+      <div class="key" onclick="press('0')">0</div>
+      <div class="key key-enter" id="enterBtn" onclick="submitPin()">Enter</div>
+    </div>
+
+    <div class="error-msg" id="errorMsg">Incorrect PIN. Please try again.</div>
+  </div>
+
+  <div class="pin-footer">Restricted Access · Eagle I v1.0</div>
+</div>
+
+<script>
+  let entered = '';
+  const MAX = 6;
+
+  function press(digit) {
+    if (entered.length >= MAX) return;
+    entered += digit;
+    updateDots();
+    clearError();
+    if (entered.length === MAX) setTimeout(submitPin, 180);
+  }
+
+  function del() {
+    if (!entered.length) return;
+    entered = entered.slice(0, -1);
+    updateDots();
+    clearError();
+  }
+
+  async function submitPin() {
+    if (!entered.length) return;
+    const btn = document.getElementById('enterBtn');
+    btn.classList.add('loading');
+    btn.textContent = '...';
+
+    try {
+      // POST to Vercel Serverless Function instead of Express /pin
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ pin: entered })
+      });
+
+      if (res.ok) {
+        // Auth passed — redirect to dashboard
+        window.location.replace('/');
+      } else {
+        showError();
+        btn.classList.remove('loading');
+        btn.textContent = 'Enter';
+      }
+    } catch {
+      showError();
+      btn.classList.remove('loading');
+      btn.textContent = 'Enter';
+    }
+  }
+
+  function updateDots() {
+    for (let i = 0; i < MAX; i++) {
+      const dot = document.getElementById('d' + i);
+      dot.classList.toggle('filled', i < entered.length);
+      dot.classList.remove('error');
+    }
+  }
+
+  function showError() {
+    for (let i = 0; i < MAX; i++) {
+      const dot = document.getElementById('d' + i);
+      dot.classList.remove('filled');
+      dot.classList.add('error');
+    }
+    document.getElementById('errorMsg').classList.add('visible');
+    entered = '';
+    setTimeout(() => {
+      for (let i = 0; i < MAX; i++) document.getElementById('d' + i).classList.remove('error');
+    }, 600);
+  }
+
+  function clearError() {
+    document.getElementById('errorMsg').classList.remove('visible');
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key >= '0' && e.key <= '9') press(e.key);
+    else if (e.key === 'Backspace') del();
+    else if (e.key === 'Enter') submitPin();
+  });
+</script>
+</body>
+</html>
